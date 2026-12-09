@@ -1,0 +1,26 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+
+# YOLO model
+*.pt
+*.onnx
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+serviceAccountKey.json
+firebase-adminsdk*.json
+
+# Generated files
+.dist/
+
+# IDE
+.vscode/
+.idea/
+backend/analysis/restricted_zones.json

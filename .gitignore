@@ -1,12 +1,17 @@
+
 # Python cache
 __pycache__/
+*.py[codz]
 *.pyc
+*$py.class
 
 # Virtual environments
 venv/
 .venv/
+env/
+ENV/
 
-# YOLO model
+# YOLO models
 *.pt
 *.onnx
 
@@ -14,13 +19,41 @@ venv/
 .env
 .env.*
 !.env.example
+.envrc
 serviceAccountKey.json
 firebase-adminsdk*.json
 
+# Restricted zone configuration (local camera settings)
+backend/analysis/restricted_zones.json
+
 # Generated files
 .dist/
+build/
+dist/
+*.egg-info/
 
 # IDE
 .vscode/
 .idea/
-backend/analysis/restricted_zones.json
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Other Python tools
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+# Logs and temporary files
+*.log
+tempCodeRunnerFile.py
+
+# Packaging
+*.manifest
+*.spec

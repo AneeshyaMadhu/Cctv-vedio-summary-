@@ -8,7 +8,7 @@ from backend.camera.stream import CameraStream
 from backend.detection.yolo_detector import ObjectDetector
 from backend.analysis.motion_detection import MotionDetector
 from backend.analysis.event_detection import EventDetector
-
+from backend.storage.firebase_manager import FirebaseManager
 
 # Load restricted zones
 ZONE_FILE = "backend/analysis/restricted_zones.json"
@@ -27,7 +27,7 @@ camera = CameraStream(source=0)
 detector = ObjectDetector()
 motion_detector = MotionDetector()
 event_detector = EventDetector()
-
+firebase = FirebaseManager()
 
 if camera.connect():
 
@@ -53,8 +53,18 @@ if camera.connect():
         )
 
         for event in events:
-            print("\nNEW EVENT:")
-            print(event)
+             print("\nNEW EVENT:")
+             print(event)
+
+        firebase.save_event({
+            "camera_id": "camera_01",
+            "event_type": "Motion / Activity",
+            "description": event["description"],
+            "timestamp": event["timestamp"],
+            "motion_percentage": event["motion_percentage"],
+            "objects": event["objects"],
+            "status": "detected"
+    })
 
         # Unauthorized entry detection
         unauthorized_events = (
@@ -62,8 +72,18 @@ if camera.connect():
         )
 
         for event in unauthorized_events:
-            print("\nUNAUTHORIZED ENTRY EVENT:")
-            print(event)
+                print("\nUNAUTHORIZED ENTRY EVENT:")
+                print(event)
+
+                firebase.save_event({
+                    "camera_id": "camera_01",
+                    "event_type": event["event"],
+                    "description": f"Person {event['person_id']} entered {event['zone']}",
+                    "person_id": event["person_id"],
+                    "zone": event["zone"],
+                    "timestamp": event["timestamp"],
+                    "status": "detected"
+                })
 
         # Draw restricted zones
         for zone in zones:

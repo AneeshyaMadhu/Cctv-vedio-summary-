@@ -9,6 +9,8 @@ from backend.detection.yolo_detector import ObjectDetector
 from backend.analysis.motion_detection import MotionDetector
 from backend.analysis.event_detection import EventDetector
 from backend.analysis.group_detection import GroupDetector
+from backend.storage.database import GroupDatabase
+from backend.storage.firebase_manager import FirebaseManager
 
 
 # Load restricted zones
@@ -29,6 +31,8 @@ detector = ObjectDetector()
 motion_detector = MotionDetector()
 event_detector = EventDetector()
 group_detector = GroupDetector()
+firebase_manager = FirebaseManager()
+group_db = GroupDatabase(firebase_manager=firebase_manager)
 
 
 if camera.connect():
@@ -73,6 +77,7 @@ if camera.connect():
         for event in group_events:
             print("\nGROUP FORMING EVENT:")
             print(event)
+            group_db.save_group_event(event)
 
         # Draw restricted zones
         for zone in zones:

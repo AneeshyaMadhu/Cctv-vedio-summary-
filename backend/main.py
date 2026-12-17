@@ -8,6 +8,7 @@ from backend.camera.stream import CameraStream
 from backend.detection.yolo_detector import ObjectDetector
 from backend.analysis.motion_detection import MotionDetector
 from backend.analysis.event_detection import EventDetector
+from backend.analysis.group_detection import GroupDetector
 
 
 # Load restricted zones
@@ -27,6 +28,7 @@ camera = CameraStream(source=0)
 detector = ObjectDetector()
 motion_detector = MotionDetector()
 event_detector = EventDetector()
+group_detector = GroupDetector()
 
 
 if camera.connect():
@@ -63,6 +65,13 @@ if camera.connect():
 
         for event in unauthorized_events:
             print("\nUNAUTHORIZED ENTRY EVENT:")
+            print(event)
+
+        # Group forming detection
+        active_groups, group_events = group_detector.update(results)
+
+        for event in group_events:
+            print("\nGROUP FORMING EVENT:")
             print(event)
 
         # Draw restricted zones
@@ -154,6 +163,9 @@ if camera.connect():
                         (255, 255, 255),
                         2
                     )
+
+        # Draw detected groups
+        group_detector.draw_groups(annotated_frame, active_groups)
 
         # Display timestamp and motion status
         status = "MOTION" if is_motion else "NO MOTION"

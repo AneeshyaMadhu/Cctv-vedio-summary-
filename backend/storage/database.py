@@ -40,6 +40,19 @@ class GroupDatabase:
                     )
                     """
                 )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS security_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        event_type TEXT NOT NULL,
+                        severity TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        details TEXT NOT NULL,
+                        zone TEXT,
+                        timestamp TEXT NOT NULL
+                    )
+                    """
+                )
 
     def save_group_event(self, event_data):
         """Insert a detected group event with its timestamp and optionally sync."""
@@ -101,3 +114,90 @@ class GroupDatabase:
             }
             for row in rows
         ]
+
+    def save_security_event(
+        self,
+        event_type,
+        severity,
+        title,
+        details,
+        timestamp,
+        zone="",
+    ):
+        """Insert a general CCTV alert (accident, illegal_parking, unauthorized_entry, group_forming)."""
+        with self._connect() as conn:
+            with conn:
+                cursor = conn.execute(
+                    """
+                    INSERT INTO security_events (
+                        event_type,
+                        severity,
+                        title,
+                        details,
+                        zone,
+                        timestamp
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(event_type),
+                        str(severity),
+                        str(title),
+                        str(details),
+                        str(zone or ""),
+                        str(timestamp),
+                    ),
+                )
+                return cursor.lastrowid
+
+    def get_security_events(self, limit=100, event_type=None):
+        """Return recent stored security events ordered newest-first."""
+        with self._connect() as conn:
+            conn.row_factory = sqlite3.Row
+            if event_type:
+                rows = conn.execute(
+                    """
+                    SELECT id, event_type, severity, title, details, zone, timestamp
+                    FROM security_events
+                    WHERE event_type = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (str(event_type), limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, event_type, severity, title, details, zone, timestamp
+                    FROM security_events
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_event_counts(self):
+        """Return aggregated event counts by event type for the Analytics dashboard."""
+        counts = {
+            "accident": 0,
+            "illegal_parking": 0,
+            "unauthorized_entry": 0,
+            "group_forming": 0,
+        }
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT event_type, COUNT(*)
+                FROM security_events
+                GROUP BY event_type
+                """
+            ).fetchall()
+            for event_type, count in rows:
+                counts[event_type] = int(count)
+            group_row = conn.execute(
+                "SELECT COUNT(*) FROM group_events"
+            ).fetchone()
+            if group_row:
+                counts["group_forming"] = max(counts["group_forming"], int(group_row[0]))
+        return counts

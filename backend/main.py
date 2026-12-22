@@ -71,6 +71,8 @@ if camera.connect():
                 zones,
                 include_animals=True,
                 return_active=True,
+                confirm_frames=3,
+                zone_type_cooldown=10.0,
             )
         )
 

@@ -11,12 +11,13 @@ class GroupDetector:
 
     def __init__(
         self,
-        min_group_size=3,
-        distance_ratio=1.2,
+        min_group_size=2,
+        distance_ratio=1.8,
         distance_threshold=None,
-        min_duration=3.0,
-        grace_period=1.0,
-        cooldown=10.0,
+        min_duration=1.5,
+        grace_period=1.5,
+        cooldown=5.0,
+        min_confidence=0.40,
     ):
         self.min_group_size = min_group_size
         self.distance_ratio = distance_ratio
@@ -24,6 +25,7 @@ class GroupDetector:
         self.min_duration = min_duration
         self.grace_period = grace_period
         self.cooldown = cooldown
+        self.min_confidence = min_confidence
 
         self.tracked_groups = {}
         self._next_group_id = 1
@@ -35,10 +37,18 @@ class GroupDetector:
         boxes = results.boxes.xyxy.cpu().numpy()
         track_ids = results.boxes.id.cpu().numpy().astype(int)
         classes = results.boxes.cls.cpu().numpy().astype(int)
+        conf_attr = getattr(results.boxes, "conf", None)
+        confs = (
+            conf_attr.cpu().numpy()
+            if conf_attr is not None
+            else [1.0] * len(track_ids)
+        )
 
         persons = []
-        for box, track_id, class_id in zip(boxes, track_ids, classes):
+        for box, track_id, class_id, conf in zip(boxes, track_ids, classes, confs):
             if results.names[class_id] != "person":
+                continue
+            if float(conf) < self.min_confidence:
                 continue
 
             x1, y1, x2, y2 = map(int, box)

@@ -130,6 +130,33 @@ class IllegalParkingDetectorTests(unittest.TestCase):
         self.assertIn(42, self.detector.active_vehicles)
         self.assertTrue(self.detector.active_vehicles[42]["alerted"])
 
+    def test_reassociates_parked_vehicle_across_track_id_flip(self):
+        detector = IllegalParkingDetector(
+            dwell_seconds=10,
+            movement_fraction=0.03,
+            stale_track_seconds=3.0,
+        )
+        v1 = {
+            "track_id": 7,
+            "class_name": "car",
+            "center": (50, 60),
+            "bbox": (30, 30, 70, 60),
+        }
+        v2 = {
+            "track_id": 99,
+            "class_name": "car",
+            "center": (51, 61),
+            "bbox": (31, 31, 71, 61),
+        }
+        for ts in range(0, 6):
+            self.assertEqual(detector.update([v1], self.zones, 100, 100, now=ts), [])
+        # ByteTrack drops ID 7 and creates ID 99 in the exact same spot
+        alerts = []
+        for ts in range(6, 12):
+            alerts.extend(detector.update([v2], self.zones, 100, 100, now=ts))
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["track_id"], 99)
+
 
 if __name__ == "__main__":
     unittest.main()

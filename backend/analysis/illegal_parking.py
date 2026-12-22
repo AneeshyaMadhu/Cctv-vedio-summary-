@@ -95,6 +95,11 @@ class IllegalParkingDetector:
             track_id = int(vehicle["track_id"])
             center_x, center_y = vehicle["center"]
             bbox = vehicle.get("bbox")
+            motion_point = (
+                ((float(bbox[0]) + float(bbox[2])) / 2.0, (float(bbox[1]) + float(bbox[3])) / 2.0)
+                if bbox is not None and len(bbox) == 4
+                else (center_x, center_y)
+            )
             zone = self._find_zone(
                 center_x,
                 center_y,
@@ -110,13 +115,31 @@ class IllegalParkingDetector:
 
             seen_ids.add(track_id)
             state = self._tracks.get(track_id)
+
+            # Re-associate parked vehicle if ByteTrack briefly flipped its track ID
+            if state is None:
+                reassoc_dist = movement_threshold * 1.6
+                for old_id, old_state in list(self._tracks.items()):
+                    if (
+                        old_id in seen_ids
+                        or old_state["zone"] != zone["name"]
+                        or now - old_state["last_seen"] > self.stale_track_seconds
+                    ):
+                        continue
+                    ox, oy = old_state["stationary_center"]
+                    if math.hypot(motion_point[0] - ox, motion_point[1] - oy) <= reassoc_dist:
+                        state = old_state
+                        del self._tracks[old_id]
+                        self._tracks[track_id] = state
+                        break
+
             if (
                 state is None
                 or now - state["last_seen"] > self.stale_track_seconds
                 or state["zone"] != zone["name"]
             ):
                 state = {
-                    "stationary_center": (center_x, center_y),
+                    "stationary_center": motion_point,
                     "zone": zone["name"],
                     "class_name": class_name,
                     "bbox": bbox,
@@ -127,9 +150,9 @@ class IllegalParkingDetector:
                 self._tracks[track_id] = state
             else:
                 previous_x, previous_y = state["stationary_center"]
-                distance = math.hypot(center_x - previous_x, center_y - previous_y)
+                distance = math.hypot(motion_point[0] - previous_x, motion_point[1] - previous_y)
                 if distance > movement_threshold:
-                    state["stationary_center"] = (center_x, center_y)
+                    state["stationary_center"] = motion_point
                     state["stationary_since"] = now
                     state["alerted"] = False
 

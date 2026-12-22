@@ -120,7 +120,7 @@ class CCTVDesktopApp:
             overlap_threshold=0.30,
         )
         self.group_detector = GroupDetector(
-            min_group_size=self.summary_settings.get("group_min_size", 3),
+            min_group_size=self.summary_settings.get("group_min_size", 2),
         )
         self.event_detector = EventDetector(zone_cooldown=10.0)
         self.accident_detector = AccidentDetector(
@@ -296,7 +296,7 @@ class CCTVDesktopApp:
             "output_directory": str(Path.home() / "Videos" / "CCTV Summaries"),
             "parking_dwell_seconds": 15,
             "parking_movement_fraction": 0.03,
-            "group_min_size": 3,
+            "group_min_size": 2,
             "accident_sensitivity": 1.0,
             "detect_animals": True,
             "sound_alerts": True,
@@ -337,7 +337,7 @@ class CCTVDesktopApp:
             if isinstance(mov, (int, float)) and not isinstance(mov, bool) and 0.005 <= mov <= 0.15:
                 settings["parking_movement_fraction"] = float(mov)
 
-            grp = saved.get("group_min_size", 3)
+            grp = saved.get("group_min_size", 2)
             if isinstance(grp, int) and not isinstance(grp, bool) and 2 <= grp <= 15:
                 settings["group_min_size"] = grp
 
@@ -1532,7 +1532,7 @@ class CCTVDesktopApp:
             fg=COLORS["text"], font=("Segoe UI", 9),
         ).pack(side="left")
         grp_var = tk.StringVar(
-            master=dialog, value=str(self.summary_settings.get("group_min_size", 3))
+            master=dialog, value=str(self.summary_settings.get("group_min_size", 2))
         )
         tk.Spinbox(
             grp_row, from_=2, to=15, width=6, textvariable=grp_var,
@@ -1903,7 +1903,7 @@ class CCTVDesktopApp:
         self.event_detector.reset_zone_states()
         self.accident_detector.reset()
         self.group_detector = GroupDetector(
-            min_group_size=self.summary_settings.get("group_min_size", 3)
+            min_group_size=self.summary_settings.get("group_min_size", 2)
         )
         self.start_button.configure(text="■  Stop monitoring", bg=COLORS["red"])
         self.pause_button.configure(text="Pause")
@@ -1937,7 +1937,7 @@ class CCTVDesktopApp:
         self.event_detector.reset_zone_states()
         self.accident_detector.reset()
         self.group_detector = GroupDetector(
-            min_group_size=self.summary_settings.get("group_min_size", 3)
+            min_group_size=self.summary_settings.get("group_min_size", 2)
         )
         self._refresh_zone_ui()
         self._refresh_group_status([])
@@ -2028,7 +2028,7 @@ class CCTVDesktopApp:
 
         try:
             if self.detector is None:
-                self.detector = ObjectDetector()
+                self.detector = ObjectDetector(conf=0.45, iou=0.50)
             self.ai_available = True
         except Exception as exc:
             self.detector = None
@@ -2141,6 +2141,8 @@ class CCTVDesktopApp:
                     frame_shape=frame.shape,
                     alert_if_already_inside=True,
                     return_active=True,
+                    confirm_frames=3,
+                    zone_type_cooldown=10.0,
                 )
                 for unauth_event in unauth_events:
                     summary_events.append(
@@ -2259,12 +2261,18 @@ class CCTVDesktopApp:
                 intrusion_count = len(active_intrusions)
                 accident_count = len(active_accidents)
                 groups_snapshot = tuple(active_groups)
+                p_cnt, v_cnt, a_cnt = self._count_detected_entities(results)
                 self.root.after(
                     0,
                     lambda v=fps, w=frame_width, h=frame_height, pct=motion_percentage,
                     ms=motion_now, vids=violating_ids, pc=parked_count,
-                    ic=intrusion_count, ac=accident_count, gr=groups_snapshot: (
+                    ic=intrusion_count, ac=accident_count, gr=groups_snapshot,
+                    p_c=p_cnt, v_c=v_cnt, a_c=a_cnt: (
                         self.status_values["Resolution / FPS"].configure(text=f"{w}x{h}  •  {v} FPS"),
+                        self.status_values["AI engine"].configure(
+                            text=f"YOLO · {p_c}P {v_c}V {a_c}A",
+                            fg=COLORS["green"],
+                        ) if self.ai_available else None,
                         self._refresh_motion_status(ms, pct),
                         self._refresh_parking_status(vids, pc),
                         self._refresh_zone_status(ic),
@@ -2287,21 +2295,55 @@ class CCTVDesktopApp:
     # Drawing Helpers
     # ------------------------------------------------------------------
 
-    def _extract_vehicle_tracks(self, results):
+    @staticmethod
+    def _count_detected_entities(results):
+        if results is None or results.boxes is None:
+            return 0, 0, 0
+        from backend.analysis.event_detection import ANIMAL_CLASSES
+        class_ids = results.boxes.cls.cpu().numpy().astype(int)
+        conf_attr = getattr(results.boxes, "conf", None)
+        confs = (
+            conf_attr.cpu().numpy()
+            if conf_attr is not None
+            else [1.0] * len(class_ids)
+        )
+        persons = vehicles = animals = 0
+        for class_id, conf in zip(class_ids, confs):
+            if float(conf) < 0.45:
+                continue
+            name = str(results.names[int(class_id)]).lower()
+            if name == "person":
+                persons += 1
+            elif name in VEHICLE_CLASSES:
+                vehicles += 1
+            elif name in ANIMAL_CLASSES and float(conf) >= 0.55:
+                animals += 1
+        return persons, vehicles, animals
+
+    def _extract_vehicle_tracks(self, results, min_confidence=0.45):
         if results is None or results.boxes is None or results.boxes.id is None:
             return []
 
         boxes = results.boxes.xyxy.cpu().numpy()
         track_ids = results.boxes.id.cpu().numpy().astype(int)
         class_ids = results.boxes.cls.cpu().numpy().astype(int)
+        conf_attr = getattr(results.boxes, "conf", None)
+        confs = (
+            conf_attr.cpu().numpy()
+            if conf_attr is not None
+            else [1.0] * len(track_ids)
+        )
         vehicles = []
-        for box, track_id, class_id in zip(boxes, track_ids, class_ids):
+        for box, track_id, class_id, conf in zip(boxes, track_ids, class_ids, confs):
+            if float(conf) < min_confidence:
+                continue
             name = results.names[int(class_id)]
             if isinstance(name, str) and name.lower() in VEHICLE_CLASSES:
                 x1, y1, x2, y2 = (float(v) for v in box)
                 vehicles.append({
                     "track_id": int(track_id),
                     "class_name": name.lower(),
+                    "confidence": float(conf),
                     "center": ((x1 + x2) / 2.0, y2),
                     "bbox": (x1, y1, x2, y2),
                 })

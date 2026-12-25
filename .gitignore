@@ -26,6 +26,9 @@ firebase-adminsdk*.json
 # Restricted zone configuration (local camera settings)
 backend/analysis/restricted_zones.json
 
+# Local database
+*.db
+
 # Generated files
 .dist/
 build/

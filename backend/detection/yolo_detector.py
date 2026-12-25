@@ -4,11 +4,18 @@ from ultralytics import YOLO
 
 class ObjectDetector:
 
-    def __init__(self):
-        self.model = YOLO("yolo26n.pt")
+    def __init__(self, model_path="yolo26n.pt", conf=0.45, iou=0.50):
+        self.model = YOLO(model_path)
+        self.conf = conf
+        self.iou = iou
 
     def detect_objects(self, frame):
-        results = self.model(frame, verbose=False)
+        results = self.model(
+            frame,
+            conf=self.conf,
+            iou=self.iou,
+            verbose=False,
+        )
         annotated_frame = results[0].plot()
 
         return annotated_frame, results[0]
@@ -18,7 +25,9 @@ class ObjectDetector:
             frame,
             persist=True,
             tracker="bytetrack.yaml",
-            verbose=False
+            conf=self.conf,
+            iou=self.iou,
+            verbose=False,
         )
 
         annotated_frame = results[0].plot()

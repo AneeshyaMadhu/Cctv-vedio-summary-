@@ -774,8 +774,7 @@ class CCTVDesktopApp:
         center = tk.Frame(parent, bg=COLORS["bg"])
         center.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
         center.grid_rowconfigure(0, weight=1)
-        center.grid_columnconfigure(0, weight=3)
-        center.grid_columnconfigure(1, weight=1)
+        center.grid_columnconfigure(0, weight=1)
 
         feed = tk.Frame(
             center,
@@ -783,7 +782,7 @@ class CCTVDesktopApp:
             highlightthickness=2,
             highlightbackground=COLORS["accent"],
         )
-        feed.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        feed.grid(row=0, column=0, sticky="nsew")
 
         header = tk.Frame(feed, bg=COLORS["panel"], height=52)
         header.pack(fill="x")
@@ -820,7 +819,7 @@ class CCTVDesktopApp:
         )
         self.live_label.pack(side="right", padx=14)
 
-        # Video container (Hero View with high-contrast framing)
+        # Video container (Hero View - camera stands out front and center)
         video_container = tk.Frame(feed, bg="#000000")
         video_container.pack(fill="both", expand=True, padx=2, pady=2)
         self.video_label = tk.Label(video_container, bg="#000000", bd=0)
@@ -862,121 +861,6 @@ class CCTVDesktopApp:
             bg=COLORS["panel"],
             fg=COLORS["muted"],
             font=("Segoe UI", 7),
-            padx=16,
-        )
-        self.feed_status.pack(side="left")
-
-        # Multi-Camera Grid Panel (Right - Xiaomi Camera Viewer style)
-        grid_panel = tk.Frame(
-            center,
-            bg=COLORS["panel"],
-            highlightthickness=1,
-            highlightbackground=COLORS["border"],
-        )
-        grid_panel.grid(row=0, column=1, sticky="nsew")
-        grid_panel.grid_propagate(False)
-
-        grid_header = tk.Frame(grid_panel, bg=COLORS["panel"], height=44)
-        grid_header.pack(fill="x")
-        grid_header.pack_propagate(False)
-        tk.Label(
-            grid_header,
-            text="MULTI-CAMERA GRID",
-            bg=COLORS["panel"],
-            fg=COLORS["text"],
-            font=("Segoe UI", 9, "bold"),
-            padx=14,
-        ).pack(side="left", fill="y")
-        tk.Label(
-            grid_header,
-            text="4-CH NVR",
-            bg=COLORS["panel_light"],
-            fg=COLORS["muted"],
-            font=("Segoe UI", 7, "bold"),
-            padx=8,
-            pady=3,
-        ).pack(side="right", padx=12)
-
-        tiles_container = tk.Frame(grid_panel, bg=COLORS["bg"])
-        tiles_container.pack(fill="both", expand=True, padx=8, pady=8)
-        tiles_container.grid_rowconfigure((0, 1, 2), weight=1)
-        tiles_container.grid_columnconfigure(0, weight=1)
-
-        sub_cameras = [
-            ("CH 02 · Master Room", 2),
-            ("CH 03 · Hall", 3),
-            ("CH 04 · Perimeter", 4),
-        ]
-
-        for idx, (cam_title, ch_num) in enumerate(sub_cameras):
-            tile = tk.Frame(
-                tiles_container,
-                bg="#090e17",
-                highlightthickness=1,
-                highlightbackground=COLORS["border"],
-            )
-            tile.grid(row=idx, column=0, sticky="nsew", pady=4)
-            tile.grid_rowconfigure(1, weight=1)
-            tile.grid_columnconfigure(0, weight=1)
-
-            t_head = tk.Frame(tile, bg="#0d131f", height=24)
-            t_head.grid(row=0, column=0, sticky="ew")
-            t_head.grid_propagate(False)
-            tk.Label(
-                t_head,
-                text=cam_title,
-                bg="#0d131f",
-                fg=COLORS["text_soft"],
-                font=("Segoe UI", 8, "bold"),
-                padx=8,
-            ).pack(side="left")
-            tk.Label(
-                t_head,
-                text="● STANDBY",
-                bg="#0d131f",
-                fg=COLORS["muted"],
-                font=("Segoe UI", 7),
-                padx=8,
-            ).pack(side="right")
-
-            t_body = tk.Frame(tile, bg="#05080d")
-            t_body.grid(row=1, column=0, sticky="nsew")
-            room_name = cam_title.split("·")[1].strip()
-            tk.Button(
-                t_body,
-                text=f"Switch to {cam_title}",
-                command=lambda r=room_name, c=ch_num: self._select_room(r, c),
-                bg="#05080d",
-                fg=COLORS["muted"],
-                activebackground=COLORS["panel_hover"],
-                activeforeground="white",
-                relief="flat",
-                font=("Segoe UI", 7),
-                cursor="hand2",
-            ).pack(fill="both", expand=True)
-        self.alert_banner_label.pack(side="left", fill="x", expand=True)
-        tk.Button(
-            self.alert_banner,
-            text="Dismiss",
-            command=self._hide_alert_banner,
-            bg=COLORS["red_bg"],
-            fg=COLORS["text_soft"],
-            relief="flat",
-            font=("Segoe UI", 7, "bold"),
-            padx=10,
-            cursor="hand2",
-        ).pack(side="right")
-
-        footer = tk.Frame(feed, bg=COLORS["panel"], height=40)
-        footer.pack(fill="x")
-        footer.pack_propagate(False)
-        self.video_footer = footer
-        self.feed_status = tk.Label(
-            footer,
-            text="Camera disconnected  •  Select Webcam, Video file, or RTSP URL",
-            bg=COLORS["panel"],
-            fg=COLORS["muted"],
-            font=("Segoe UI", 8),
             padx=16,
         )
         self.feed_status.pack(side="left")

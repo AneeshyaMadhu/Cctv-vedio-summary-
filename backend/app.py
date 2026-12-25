@@ -550,33 +550,6 @@ class CCTVDesktopApp:
         canvas.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", _on_wheel))
         canvas.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
 
-        # --- ROOMS & CHANNELS ---
-        self._section_title(sidebar, "ROOMS & CHANNELS", pady=(12, 4))
-        rooms_card = self._make_card(sidebar)
-        rooms_frame = tk.Frame(rooms_card, bg=COLORS["panel_light"])
-        rooms_frame.pack(fill="x", padx=6, pady=6)
-        for name, ch, icon in [
-            ("Living Room", 1, "🏠"),
-            ("Master Room", 2, "🛏️"),
-            ("Hall / Entrance", 3, "🚪"),
-            ("Perimeter / AI Room", 4, "🛡️"),
-        ]:
-            tk.Button(
-                rooms_frame,
-                text=f"{icon}  {name} (CH {ch:02d})",
-                command=lambda n=name, c=ch: self._select_room(n, c),
-                bg=COLORS["panel_hover"],
-                fg=COLORS["text"],
-                activebackground=COLORS["border_strong"],
-                activeforeground="white",
-                relief="flat",
-                anchor="w",
-                font=("Segoe UI", 8, "bold"),
-                padx=10,
-                pady=6,
-                cursor="hand2",
-            ).pack(fill="x", pady=2)
-
         # --- VIDEO SOURCE ---
         self._section_title(sidebar, "VIDEO SOURCE", pady=(12, 4))
         sources = self._make_card(sidebar)
@@ -806,8 +779,8 @@ class CCTVDesktopApp:
         feed = tk.Frame(
             center,
             bg=COLORS["panel"],
-            highlightthickness=1,
-            highlightbackground=COLORS["border"],
+            highlightthickness=2,
+            highlightbackground=COLORS["accent"],
         )
         feed.grid(row=0, column=0, sticky="nsew")
 
@@ -846,10 +819,10 @@ class CCTVDesktopApp:
         )
         self.live_label.pack(side="right", padx=14)
 
-        # Video container
-        video_container = tk.Frame(feed, bg="#05080d")
-        video_container.pack(fill="both", expand=True, padx=1)
-        self.video_label = tk.Label(video_container, bg="#05080d", bd=0)
+        # Video container (Hero View with high-contrast framing)
+        video_container = tk.Frame(feed, bg="#000000")
+        video_container.pack(fill="both", expand=True, padx=2, pady=2)
+        self.video_label = tk.Label(video_container, bg="#000000", bd=0)
         self.video_label.pack(fill="both", expand=True)
         self.video_label.bind("<Button-1>", self._add_zone_point)
         self.video_label.bind("<Configure>", self._on_video_resize)
@@ -1332,12 +1305,6 @@ class CCTVDesktopApp:
         self._add_event(f"Source switched to {label_text}.", category="info")
 
         if was_running:
-            self._start_stream()
-
-    def _select_room(self, room_name, channel_num):
-        src = 0 if channel_num == 1 else f"channel_{channel_num}"
-        self._set_source(src, f"CH {channel_num:02d} · {room_name}", f"Active camera feed ({room_name})", "camera" if channel_num == 1 else "rtsp")
-        if not self.running:
             self._start_stream()
 
     def _select_webcam(self):

@@ -110,6 +110,11 @@ class AccidentDetector:
         self._alert_cooldowns = {}
         self._active_accidents = {}
         self._recent_motion = deque(maxlen=10)
+        self._visual_confirmation = {
+            "frames": 0,
+            "last_bbox": None,
+            "last_confidence": 0.0,
+        }
 
     def reset(self):
         with self._lock:
@@ -118,15 +123,33 @@ class AccidentDetector:
             self._alert_cooldowns.clear()
             self._active_accidents.clear()
             self._recent_motion.clear()
+            self._visual_confirmation = {
+                "frames": 0,
+                "last_bbox": None,
+                "last_confidence": 0.0,
+            }
 
     def set_sensitivity(self, sensitivity):
         with self._lock:
             self.sensitivity = max(0.5, min(2.0, float(sensitivity)))
 
-    def update(self, results, motion_percentage=0.0, frame_shape=None, current_time=None):
+    def update(
+        self,
+        results,
+        motion_percentage=0.0,
+        frame_shape=None,
+        current_time=None,
+        visual_accidents=None,
+    ):
         """Process tracked YOLO results and return (active_accidents, new_events)."""
         with self._lock:
-            return self._update(results, motion_percentage, frame_shape, current_time)
+            return self._update(
+                results,
+                motion_percentage,
+                frame_shape,
+                current_time,
+                visual_accidents,
+            )
 
     def _extract_objects(self, results):
         if results is None or results.boxes is None or results.boxes.id is None:
@@ -278,7 +301,14 @@ class AccidentDetector:
         }
         return event
 
-    def _update(self, results, motion_percentage, frame_shape, current_time):
+    def _update(
+        self,
+        results,
+        motion_percentage,
+        frame_shape,
+        current_time,
+        visual_accidents,
+    ):
         now = time.monotonic() if current_time is None else current_time
         self._recent_motion.append(float(motion_percentage or 0.0))
 
@@ -501,6 +531,13 @@ class AccidentDetector:
             if pair_key not in seen_pairs:
                 del self._pair_overlap_since[pair_key]
 
+        visual_event = self._visual_accident_event(
+            visual_accidents,
+            now,
+        )
+        if not events and visual_event is not None:
+            events.append(visual_event)
+
         # Cleanup stale tracks
         for tid in list(self._tracks.keys()):
             if now - self._tracks[tid]["last_seen"] > self.stale_track_seconds:
@@ -518,6 +555,47 @@ class AccidentDetector:
                 })
 
         return active_list, events
+
+    def _visual_accident_event(self, visual_accidents, now):
+        best = None
+        for detection in visual_accidents or []:
+            confidence = float(detection.get("confidence", 0.0))
+            if confidence < 0.35:
+                continue
+            if best is None or confidence > best["confidence"]:
+                best = {
+                    "bbox": detection["bbox"],
+                    "confidence": confidence,
+                }
+
+        state = self._visual_confirmation
+        if best is None:
+            state["frames"] = 0
+            return None
+
+        state["frames"] += 1
+        state["last_bbox"] = best["bbox"]
+        state["last_confidence"] = best["confidence"]
+        if state["frames"] < 2:
+            return None
+
+        key = ("visual", "fine_tuned")
+        if not self._can_alert(key, now):
+            state["frames"] = 0
+            return None
+
+        state["frames"] = 0
+        bbox = tuple(int(value) for value in state["last_bbox"])
+        return self._register_event(
+            key,
+            "Fine-Tuned Visual Accident",
+            "CRITICAL",
+            state["last_confidence"],
+            [],
+            ["fine-tuned accident model"],
+            bbox,
+            now,
+        )
 
     def draw_accidents(self, frame, active_accidents):
         """Draw high-visibility red accident alert overlays on the video frame."""

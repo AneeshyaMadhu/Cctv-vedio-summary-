@@ -1,6 +1,7 @@
 import queue
 import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -10,6 +11,13 @@ from backend.summarization.video_merger import VideoMerger
 
 
 class SegmentGenerator:
+    IMPORTANT_EVENT_PREFIXES = (
+        "accident",
+        "unauthorized",
+        "illegal parking:",
+        "group forming:",
+    )
+
     def __init__(
         self,
         output_directory,
@@ -17,7 +25,8 @@ class SegmentGenerator:
         daily_merge_enabled=True,
         on_result=None,
         video_fps=10.0,
-        event_tail_seconds=3.0,
+        pre_event_seconds=10.0,
+        post_event_seconds=10.0,
     ):
         if (
             not isinstance(interval_hours, int)
@@ -36,7 +45,8 @@ class SegmentGenerator:
         self.daily_merge_enabled = daily_merge_enabled
         self.on_result = on_result
         self.video_fps = video_fps
-        self.event_tail_seconds = event_tail_seconds
+        self.pre_event_seconds = max(float(pre_event_seconds), 0.0)
+        self.post_event_seconds = max(float(post_event_seconds), 0.0)
 
         self._lock = threading.Lock()
         self._jobs = queue.Queue()
@@ -47,6 +57,10 @@ class SegmentGenerator:
         self._event_paths = []
         self._events = []
         self._last_motion_at = None
+        self._event_started_at = None
+        self._frame_buffer = deque(
+            maxlen=max(1, int(self.pre_event_seconds * self.video_fps) + 1)
+        )
         self._frame_size = None
         self._event_sequence = 0
         self._interval_start_time = None
@@ -101,24 +115,30 @@ class SegmentGenerator:
 
             now = time.monotonic() if monotonic_now is None else monotonic_now
             self._advance_schedule(now)
-            events = tuple(events)
-            alert_triggered = any(
-                str(description).lower().startswith(
-                    ("illegal parking:", "unauthorized entry:")
-                )
+            self._frame_buffer.append((now, frame.copy()))
+            important_events = tuple(
+                str(description)
                 for description in events
+                if str(description).lower().startswith(
+                    self.IMPORTANT_EVENT_PREFIXES
+                )
             )
-            self._events.extend({
-                "timestamp": timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-                "description": str(description),
-            } for description in events)
+            event_triggered = bool(important_events)
+            self._events.extend(
+                {
+                    "timestamp": timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                    "description": description,
+                }
+                for description in important_events
+            )
 
-            if motion_detected or alert_triggered:
-                self._last_motion_at = now
+            if event_triggered:
+                self._event_started_at = now
                 self._ensure_event_writer(frame)
-                self._event_writer.write(frame)
+                for _, buffered_frame in self._frame_buffer:
+                    self._event_writer.write(buffered_frame)
             elif self._event_writer is not None:
-                if now - self._last_motion_at <= self.event_tail_seconds:
+                if now - self._event_started_at <= self.post_event_seconds:
                     self._event_writer.write(frame)
                 else:
                     self._close_event_writer()
@@ -184,6 +204,7 @@ class SegmentGenerator:
         self._event_path = None
         self._frame_size = None
         self._last_motion_at = None
+        self._event_started_at = None
 
     def _advance_schedule(self, now):
         while now >= min(self._next_interval_deadline, self._next_day_deadline):

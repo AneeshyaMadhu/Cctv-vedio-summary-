@@ -36,6 +36,34 @@ def _make_results(detections, names=None):
 
 
 class AccidentDetectorTests(unittest.TestCase):
+    def test_fine_tuned_visual_detection_confirms_without_tracking_pair(self):
+        detector = AccidentDetector(cooldown_seconds=10.0)
+        visual = [{
+            "bbox": [100, 100, 220, 220],
+            "confidence": 0.37,
+        }]
+
+        _, first_events = detector.update(
+            None,
+            frame_shape=(480, 640, 3),
+            current_time=1.0,
+            visual_accidents=visual,
+        )
+        _, second_events = detector.update(
+            None,
+            frame_shape=(480, 640, 3),
+            current_time=1.2,
+            visual_accidents=visual,
+        )
+
+        self.assertEqual(first_events, [])
+        self.assertEqual(len(second_events), 1)
+        self.assertEqual(
+            second_events[0]["accident_type"],
+            "Fine-Tuned Visual Accident",
+        )
+        self.assertEqual(second_events[0]["confidence"], 0.45)
+
     def test_detects_vehicle_collision_after_sudden_stop(self):
         detector = AccidentDetector(overlap_hold_seconds=0.3, cooldown_seconds=10.0)
         frame_shape = (480, 640, 3)

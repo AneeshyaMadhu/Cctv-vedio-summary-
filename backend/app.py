@@ -15,6 +15,10 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from backend.analysis.accident_detection import AccidentDetector
 from backend.analysis.event_detection import EventDetector
 from backend.analysis.group_detection import GroupDetector
@@ -96,6 +100,11 @@ class CCTVDesktopApp:
         self.restricted_zone_path = base_dir / "analysis" / "restricted_zones_normalized.json"
         self.summary_settings_path = base_dir / "storage" / "summary_settings.json"
         self.group_database_path = base_dir / "storage" / "cctv_events.db"
+        self.accident_model_path = (
+            Path(__file__).resolve().parents[1]
+            / "models"
+            / "accident_yolo.pt"
+        )
 
         # Settings
         self.summary_settings, self.settings_load_error = self._load_summary_settings()
@@ -1960,6 +1969,8 @@ class CCTVDesktopApp:
                 interval_hours=self.summary_settings["interval_hours"],
                 daily_merge_enabled=self.summary_settings["daily_merge_enabled"],
                 on_result=self._dispatch_summary_result,
+                pre_event_seconds=10.0,
+                post_event_seconds=10.0,
             )
             recorder.start()
         except (OSError, RuntimeError, ValueError) as exc:
@@ -2028,7 +2039,11 @@ class CCTVDesktopApp:
 
         try:
             if self.detector is None:
-                self.detector = ObjectDetector(conf=0.45, iou=0.50)
+                self.detector = ObjectDetector(
+                    conf=0.45,
+                    iou=0.50,
+                    accident_model_path=self.accident_model_path,
+                )
             self.ai_available = True
         except Exception as exc:
             self.detector = None
@@ -2100,6 +2115,7 @@ class CCTVDesktopApp:
 
             # YOLO tracking
             results = None
+            raw_frame = frame.copy()
             if self.detector is not None:
                 try:
                     frame, results = self.detector.track_objects(frame)
@@ -2107,6 +2123,10 @@ class CCTVDesktopApp:
                     self.detector = None
                     self.ai_available = False
                     self.root.after(0, lambda err=type(exc).__name__: self._ai_unavailable(err))
+
+            visual_accidents = []
+            if self.detector is not None:
+                visual_accidents = self.detector.detect_accident_boxes(raw_frame)
 
             frame_height, frame_width = frame.shape[:2]
             with self.zones_lock:
@@ -2123,6 +2143,7 @@ class CCTVDesktopApp:
                     results,
                     motion_percentage=motion_percentage,
                     frame_shape=frame.shape,
+                    visual_accidents=visual_accidents,
                 )
                 for acc_event in accident_events:
                     summary_events.append(
